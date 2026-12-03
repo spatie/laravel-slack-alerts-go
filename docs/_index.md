@@ -1,6 +1,6 @@
 ---
 title: v1
-slogan: {{description_quoted}}
-githubUrl: https://github.com/{{owner}}/{{repository}}
+slogan: "Send Slack alerts from Laravel Go"
+githubUrl: https://github.com/spatie/laravel-slack-alerts-go
 branch: main
 ---

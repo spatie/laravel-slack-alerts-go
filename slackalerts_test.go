@@ -46,6 +46,22 @@ func TestMessageThroughHostRoute(t *testing.T) {
 	})
 }
 
+func TestBlocksUsingDefaultWebhook(t *testing.T) {
+	client := newApp(t, slackalerts.New())
+	slack := httpclienttest.New(client).Respond(webhook, httpclienttest.Text("ok")).PreventStrayRequests()
+	if err := slackalerts.Blocks(client.Context(), []map[string]any{
+		{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": "New subscriber!"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	slack.AssertSent(func(r *httpclienttest.Request) bool {
+		return r.URL == webhook && reflect.DeepEqual(r.Data(), map[string]any{
+			"blocks": []any{map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": "New subscriber!"}}},
+		})
+	})
+	slack.AssertSentCount(1)
+}
+
 func TestRoutingBlocksAndLegacyOverrides(t *testing.T) {
 	client := newApp(t, slackalerts.New(func(c *slackalerts.Config) { c.WebhookURLs["marketing"] = "https://hooks.slack.test/marketing" }))
 	slack := httpclienttest.New(client).Respond("https://hooks.slack.test/*", httpclienttest.Text("ok")).PreventStrayRequests()

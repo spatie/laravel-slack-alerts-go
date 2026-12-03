@@ -5,16 +5,21 @@ weight: 7
 
 ### Markdown
 
-You can format your messages with [Slack's markup](https://slack.com/help/articles/202288908-Format-your-messages).
+You can format your messages with Slack's markup. Learn how [in the Slack API docs](https://slack.com/help/articles/202288908-Format-your-messages).
 
 ```go
 err := slackalerts.Message(ctx, "A message *with some bold statements* and _some italicized text_.")
-err = slackalerts.Message(ctx, "<https://spatie.be|This is a link to our homepage>")
+```
+
+Links are formatted differently in Slack than the classic markdown structure.
+
+```go
+err := slackalerts.Message(ctx, "<https://spatie.be|This is a link to our homepage>")
 ```
 
 ### Emoji's
 
-You can use the same emoji codes as in Slack, including custom emoji.
+You can use the same emoji codes as in Slack. This means custom emoji's are also supported.
 
 ```go
 err := slackalerts.Message(ctx, ":smile: :custom-code:")
@@ -22,7 +27,7 @@ err := slackalerts.Message(ctx, ":smile: :custom-code:")
 
 ### Mentioning
 
-You can use [mentions](https://api.slack.com/reference/surfaces/formatting#mentioning-users) to notify users and groups.
+You can use mentions to notify users and groups. Learn how [in the Slack API docs](https://api.slack.com/reference/surfaces/formatting#mentioning-users).
 
 ```go
 err := slackalerts.Message(ctx, "A message that notifies <@USER_ID> and everyone else who is <!here>")
@@ -30,28 +35,33 @@ err := slackalerts.Message(ctx, "A message that notifies <@USER_ID> and everyone
 
 ### Icon Change
 
+You can change the icon that appears next to the display-name at the top of the message.
+
 ```go
 err := slackalerts.From(ctx).WithIconURL("https://example.com/tiny-icon.jpg").Message(ctx, "Some message.")
-err = slackalerts.From(ctx).WithIconEmoji(":smile:").Message(ctx, "Some message.")
 ```
 
-Modern Slack app webhooks ignore icon overrides. These options only affect legacy webhooks.
+> **Note**: Like the channel override, Slack incoming webhooks for modern Slack apps silently ignore `WithIconURL` and `WithIconEmoji`. The icon configured on the Slack app will be used instead. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details.
 
 ### Display Name Change
+
+You can change the Display-Name that appears next to the display-name at the top of the message.
 
 ```go
 err := slackalerts.From(ctx).WithUsername("More Descriptive Name").Message(ctx, "Some message.")
 ```
 
-Modern Slack app webhooks ignore username overrides and use the Slack app's configured name.
+> **Note**: Slack incoming webhooks for modern Slack apps silently ignore `WithUsername`. The username configured on the Slack app will be used instead. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details.
 
 ### Synchronous Dispatch
 
-Use `Sync(true)` to send immediately before continuing execution. `Sync(false)` restores normal queued dispatch.
+By default, alerts are sent using jobs. Use the `Sync(true)` method to send alerts synchronously, ensuring notifications are dispatched immediately before continuing execution:
 
 ```go
 err := slackalerts.From(ctx).Sync(true).Message(ctx, "Some message.")
 ```
+
+`Sync(false)` restores normal queued dispatch.
 
 ### Usage in tests
 
@@ -77,4 +87,3 @@ slack.AssertSentCount(1)
 Import `go.laravel.com/laraveltest` and `go.laravel.com/httpclienttest` along with the package and Laravel. Laravel test applications execute jobs synchronously unless you install `queuetest.New(client)`.
 
 Missing webhook names, empty URLs and disabled alerts are no-ops. Configured nonempty invalid URLs return errors without exposing the webhook secret. Builders return copies, so channel and identity overrides do not leak into later sends. Empty text and `"0"` remain text messages rather than being treated as blocks.
-

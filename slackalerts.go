@@ -70,6 +70,11 @@ func From(ctx context.Context) Alert {
 // Message queues a text alert using the default webhook.
 func Message(ctx context.Context, text string) error { return From(ctx).Message(ctx, text) }
 
+// Blocks queues a Block Kit alert using the default webhook.
+func Blocks(ctx context.Context, blocks []map[string]any) error {
+	return From(ctx).Blocks(ctx, blocks)
+}
+
 // To selects a configured webhook name or a direct HTTP(S) webhook URL.
 func (a Alert) To(webhook string) Alert { a.webhook = webhook; return a }
 

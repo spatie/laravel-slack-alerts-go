@@ -3,32 +3,34 @@ title: Using multiple webhooks
 weight: 5
 ---
 
-Add per-channel webhook URLs in your package configuration:
+You can also use an alternative webhook, by specifying extra ones in the package configuration in `bootstrap/app.go`.
 
 ```go
 slackalerts.New(func(cfg *slackalerts.Config) {
-    cfg.WebhookURLs["marketing"] = "https://hooks.slack.com/services/XXXXXX"
+    cfg.WebhookURLs["marketing"] = "https://hooks.slack.com/services/YYYYYY"
 })
 ```
 
-Choose the webhook with `To`:
+The webhook to be used can be chosen using the `To` function.
 
 ```go
-err := slackalerts.From(ctx).To("marketing").Message(ctx, "You have a new subscriber!")
+err := slackalerts.From(ctx).To("marketing").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
 ### Using a custom webhooks
 
-`To` also supports direct HTTP(S) webhook URLs. Only pass trusted URLs, not unvalidated user input.
+The `To` function also supports custom webhook URLs. Only pass trusted HTTP(S) URLs, not unvalidated user input.
 
 ```go
-err := slackalerts.From(ctx).To("https://custom-url.com").Message(ctx, "You have a new subscriber!")
+err := slackalerts.From(ctx).To("https://custom-url.com").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
 ### Sending message to an alternative channel
 
+You can send a message to a channel other than the default one for the webhook, by passing it to the `ToChannel` function.
+
 ```go
-err := slackalerts.From(ctx).ToChannel("subscription_alerts").Message(ctx, "New subscriber!")
+err := slackalerts.From(ctx).ToChannel("subscription_alerts").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
-Modern Slack incoming webhooks ignore channel overrides and always deliver to their installed channel. `ToChannel` only affects legacy webhooks. Use a separate webhook per channel with `To`, or use Slack's Web API with a bot token.
+> **Note**: Slack incoming webhooks created for modern Slack apps do not allow per-message channel overrides. The message will always be delivered to the channel the webhook was installed for, regardless of the value passed to `ToChannel`. This method only has an effect on legacy incoming webhooks. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details. If you need per-channel routing, consider using separate webhook URLs with `To` or the Slack Web API (`chat.postMessage` with a bot token) instead.

@@ -3,15 +3,21 @@ title: Queuing
 weight: 6
 ---
 
-By default, messages are dispatched to the `default` queue on Laravel's configured queue connection. Configure a durable connection and run `laravel queue:work` in production. Database queues need the application's queue tables created with `queue.CreateTables` in a migration.
+By default, messages are sent by dispatching the job to the `default` queue.
+
+Configure a durable queue connection and run `laravel queue:work` in production. Database queues need the application's queue tables created with `queue.CreateTables` in a migration. Without a database, Laravel defaults to the `sync` connection, which executes immediately and returns errors to the caller.
 
 ### Configuring the queue
+
+In `.env` file, add
 
 ```dotenv
 SLACK_ALERT_QUEUE=queue_name
 ```
 
 ### Changing the queue at runtime
+
+You can queue the job to a different queue than the one defined in config by passing it to the `OnQueue` function.
 
 ```go
 err := slackalerts.From(ctx).OnQueue("some-queue").Message(ctx, "Some message.")
@@ -29,8 +35,11 @@ type SendAlert struct {
 func (SendAlert) JobOptions() queue.Options {
     return queue.Options{Tries: 5, Timeout: 10 * time.Second}
 }
+```
 
-// In bootstrap/app.go
+Then configure the job in `bootstrap/app.go`:
+
+```go
 slackalerts.New(func(cfg *slackalerts.Config) {
     cfg.Job = func(job slackalerts.SendToSlackChannelJob) slackalerts.Job {
         return SendAlert{SendToSlackChannelJob: job}

@@ -3,12 +3,12 @@ title: Sending blocks
 weight: 4
 ---
 
-Slack supports rich formatting using [Block Kit](https://api.slack.com/block-kit). Send a set of blocks with `Blocks`:
+Slack supports sending rich formatting using their [Block Kit](https://api.slack.com/block-kit) API, you can send a set of blocks using the `Blocks()` function:
 
 ```go
-err := slackalerts.From(ctx).Blocks(ctx, []map[string]any{
+err := slackalerts.Blocks(ctx, []map[string]any{
     {"type": "section", "text": map[string]any{
-        "type": "mrkdwn", "text": "You have a new subscriber!",
+        "type": "mrkdwn", "text": "You have a new subscriber to the newsletter!",
     }},
 })
 ```

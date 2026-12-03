@@ -10,7 +10,9 @@ This package can quickly send alerts to Slack. You can use this to notify yourse
 err := slackalerts.Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
-Under the hood, a Laravel Go job communicates with Slack. Use a durable queue connection and a worker to keep Slack outages out of your request. Laravel's `sync` connection executes immediately and returns errors to the caller.
+Under the hood, a job is used to communicate with Slack. With a durable queue connection and a worker, this prevents your app from failing in case Slack is down. Laravel's `sync` connection executes immediately and returns errors to the caller.
+
+Want to send alerts to Discord instead? Check out [laravel-discord-alerts](https://github.com/spatie/laravel-discord-alerts) for PHP.
 
 ## Support us
 
@@ -24,8 +26,10 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 Requires Go 1.27 or newer and Laravel Go `go.laravel.com v0.1.0`.
 
+You can install the package via Go modules:
+
 ```sh
-go get github.com/spatie/laravel-slack-alerts-go@v0.1.0
+go get github.com/spatie/laravel-slack-alerts-go@v0.1.1
 ```
 
 Install the package explicitly in `bootstrap/app.go`:
@@ -38,78 +42,98 @@ import (
 
 func Options() laravel.Options {
     return laravel.Options{
-        Packages: []laravel.Package{ slackalerts.New() },
+        Packages: []laravel.Package{slackalerts.New()},
     }
 }
 ```
 
-Set `SLACK_ALERT_WEBHOOK` to a valid Slack webhook URL. Learn how to get one [in the Slack API docs](https://api.slack.com/messaging/webhooks).
+You can set a `SLACK_ALERT_WEBHOOK` env variable containing a valid Slack webhook URL. You can learn how to get a webhook URL [in the Slack API docs](https://api.slack.com/messaging/webhooks).
 
-Optional settings are `SLACK_ALERT_ENABLED` (default `true`) and `SLACK_ALERT_QUEUE` (default `default`). Configuration callbacks passed to `New` override environment defaults. There is no config file to publish in Go.
+Alternatively, you can configure the package in `bootstrap/app.go`:
+
+```go
+slackalerts.New(func(cfg *slackalerts.Config) {
+    cfg.Enabled = true
+    cfg.WebhookURLs["default"] = "https://hooks.slack.com/services/XXXXXX"
+    cfg.Queue = "default"
+})
+```
+
+Configuration callbacks override environment defaults. `SLACK_ALERT_ENABLED` defaults to `true` and `SLACK_ALERT_QUEUE` defaults to `default`. You can also [customize the job](#customizing-the-job) with `Config.Job`. There is no config file to publish or service provider to auto-discover in Go. The package's `Register` method registers its settings and job when Laravel starts.
 
 ## Usage
+
+To send a message to Slack, simply call `slackalerts.Message()` and pass it any message you want.
 
 ```go
 err := slackalerts.Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
-In a handler, pass its `*web.Request` as the context. From a job or listener, pass its `context.Context`. Always handle the returned error.
+In a handler, pass its `*web.Request` as `ctx`. From a job or listener, pass its `context.Context`. The examples capture the error in `err`. Return or handle it in your application.
 
 ## Sending blocks
 
-Slack supports rich formatting using [Block Kit](https://api.slack.com/block-kit). Send a set of blocks with `Blocks`:
+Slack supports sending rich formatting using their [Block Kit](https://api.slack.com/block-kit) API, you can send a set of blocks using the `Blocks()` function:
 
 ```go
-err := slackalerts.From(ctx).Blocks(ctx, []map[string]any{
+err := slackalerts.Blocks(ctx, []map[string]any{
     {"type": "section", "text": map[string]any{
-        "type": "mrkdwn", "text": "You have a new subscriber!",
+        "type": "mrkdwn", "text": "You have a new subscriber to the newsletter!",
     }},
 })
 ```
 
 ## Using multiple webhooks
 
-Add per-channel webhook URLs in your package configuration:
+You can also use an alternative webhook, by specifying extra ones in the package configuration in `bootstrap/app.go`.
 
 ```go
 slackalerts.New(func(cfg *slackalerts.Config) {
-    cfg.WebhookURLs["marketing"] = "https://hooks.slack.com/services/XXXXXX"
+    cfg.WebhookURLs["marketing"] = "https://hooks.slack.com/services/YYYYYY"
 })
 ```
 
-Choose the webhook with `To`:
+The webhook to be used can be chosen using the `To` function.
 
 ```go
-err := slackalerts.From(ctx).To("marketing").Message(ctx, "You have a new subscriber!")
+err := slackalerts.From(ctx).To("marketing").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
 ### Using a custom webhooks
 
-`To` also supports direct HTTP(S) webhook URLs. Only pass trusted URLs, not unvalidated user input.
+The `To` function also supports custom webhook URLs. Only pass trusted HTTP(S) URLs, not unvalidated user input.
 
 ```go
-err := slackalerts.From(ctx).To("https://custom-url.com").Message(ctx, "You have a new subscriber!")
+err := slackalerts.From(ctx).To("https://custom-url.com").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
 ### Sending message to an alternative channel
 
+You can send a message to a channel other than the default one for the webhook, by passing it to the `ToChannel` function.
+
 ```go
-err := slackalerts.From(ctx).ToChannel("subscription_alerts").Message(ctx, "New subscriber!")
+err := slackalerts.From(ctx).ToChannel("subscription_alerts").Message(ctx, "You have a new subscriber to the newsletter!")
 ```
 
-Modern Slack incoming webhooks ignore channel overrides and always deliver to their installed channel. `ToChannel` only affects legacy webhooks. Use a separate webhook per channel with `To`, or use Slack's Web API with a bot token.
+> **Note**: Slack incoming webhooks created for modern Slack apps do not allow per-message channel overrides. The message will always be delivered to the channel the webhook was installed for, regardless of the value passed to `ToChannel`. This method only has an effect on legacy incoming webhooks. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details. If you need per-channel routing, consider using separate webhook URLs with `To` or the Slack Web API (`chat.postMessage` with a bot token) instead.
 
 ## Queuing
 
-By default, messages are dispatched to the `default` queue on Laravel's configured queue connection. Configure a durable connection and run `laravel queue:work` in production. Database queues need the application's queue tables created with `queue.CreateTables` in a migration.
+By default, messages are sent by dispatching the job to the `default` queue.
+
+Configure a durable queue connection and run `laravel queue:work` in production. Database queues need the application's queue tables created with `queue.CreateTables` in a migration. Without a database, Laravel defaults to the `sync` connection, which executes immediately and returns errors to the caller.
 
 ### Configuring the queue
+
+In `.env` file, add
 
 ```dotenv
 SLACK_ALERT_QUEUE=queue_name
 ```
 
 ### Changing the queue at runtime
+
+You can queue the job to a different queue than the one defined in config by passing it to the `OnQueue` function.
 
 ```go
 err := slackalerts.From(ctx).OnQueue("some-queue").Message(ctx, "Some message.")
@@ -127,8 +151,11 @@ type SendAlert struct {
 func (SendAlert) JobOptions() queue.Options {
     return queue.Options{Tries: 5, Timeout: 10 * time.Second}
 }
+```
 
-// In bootstrap/app.go
+Then configure the job in `bootstrap/app.go`:
+
+```go
 slackalerts.New(func(cfg *slackalerts.Config) {
     cfg.Job = func(job slackalerts.SendToSlackChannelJob) slackalerts.Job {
         return SendAlert{SendToSlackChannelJob: job}
@@ -144,16 +171,21 @@ The default job allows three attempts and at most three errors. Unlike PHP's unl
 
 ### Markdown
 
-You can format your messages with [Slack's markup](https://slack.com/help/articles/202288908-Format-your-messages).
+You can format your messages with Slack's markup. Learn how [in the Slack API docs](https://slack.com/help/articles/202288908-Format-your-messages).
 
 ```go
 err := slackalerts.Message(ctx, "A message *with some bold statements* and _some italicized text_.")
-err = slackalerts.Message(ctx, "<https://spatie.be|This is a link to our homepage>")
+```
+
+Links are formatted differently in Slack than the classic markdown structure.
+
+```go
+err := slackalerts.Message(ctx, "<https://spatie.be|This is a link to our homepage>")
 ```
 
 ### Emoji's
 
-You can use the same emoji codes as in Slack, including custom emoji.
+You can use the same emoji codes as in Slack. This means custom emoji's are also supported.
 
 ```go
 err := slackalerts.Message(ctx, ":smile: :custom-code:")
@@ -161,7 +193,7 @@ err := slackalerts.Message(ctx, ":smile: :custom-code:")
 
 ### Mentioning
 
-You can use [mentions](https://api.slack.com/reference/surfaces/formatting#mentioning-users) to notify users and groups.
+You can use mentions to notify users and groups. Learn how [in the Slack API docs](https://api.slack.com/reference/surfaces/formatting#mentioning-users).
 
 ```go
 err := slackalerts.Message(ctx, "A message that notifies <@USER_ID> and everyone else who is <!here>")
@@ -169,28 +201,33 @@ err := slackalerts.Message(ctx, "A message that notifies <@USER_ID> and everyone
 
 ### Icon Change
 
+You can change the icon that appears next to the display-name at the top of the message.
+
 ```go
 err := slackalerts.From(ctx).WithIconURL("https://example.com/tiny-icon.jpg").Message(ctx, "Some message.")
-err = slackalerts.From(ctx).WithIconEmoji(":smile:").Message(ctx, "Some message.")
 ```
 
-Modern Slack app webhooks ignore icon overrides. These options only affect legacy webhooks.
+> **Note**: Like the channel override, Slack incoming webhooks for modern Slack apps silently ignore `WithIconURL` and `WithIconEmoji`. The icon configured on the Slack app will be used instead. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details.
 
 ### Display Name Change
+
+You can change the Display-Name that appears next to the display-name at the top of the message.
 
 ```go
 err := slackalerts.From(ctx).WithUsername("More Descriptive Name").Message(ctx, "Some message.")
 ```
 
-Modern Slack app webhooks ignore username overrides and use the Slack app's configured name.
+> **Note**: Slack incoming webhooks for modern Slack apps silently ignore `WithUsername`. The username configured on the Slack app will be used instead. See the [Slack documentation](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for details.
 
 ### Synchronous Dispatch
 
-Use `Sync(true)` to send immediately before continuing execution. `Sync(false)` restores normal queued dispatch.
+By default, alerts are sent using jobs. Use the `Sync(true)` method to send alerts synchronously, ensuring notifications are dispatched immediately before continuing execution:
 
 ```go
 err := slackalerts.From(ctx).Sync(true).Message(ctx, "Some message.")
 ```
+
+`Sync(false)` restores normal queued dispatch.
 
 ### Usage in tests
 
@@ -231,7 +268,7 @@ Please see [CHANGELOG](CHANGELOG.md) for more information on what has changed re
 
 ## Contributing
 
-Please see [CONTRIBUTING](CONTRIBUTING.md) for details. Coding agents should read [AGENTS.md](AGENTS.md) and load the relevant skills in `.agents/skills/`.
+Please see [CONTRIBUTING](https://github.com/spatie/.github/blob/main/CONTRIBUTING.md) for details.
 
 ## Security Vulnerabilities
 
@@ -246,3 +283,7 @@ Please review [our security policy](SECURITY.md) on how to report security vulne
 ## License
 
 The MIT License (MIT). Please see [License File](LICENSE.md) for more information.
+
+## Alternatives
+
+If you want to do more complex stuff with Block Kit in PHP, we suggest using [slack-php/slack-php-block-kit](https://github.com/slack-php/slack-php-block-kit). In Go, pass JSON-serializable blocks to `slackalerts.Blocks`.
